@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pac-Man Quiz Anti-Bullying</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: linear-gradient(135deg, #0a0a2e 0%, #1a1a4e 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            padding: 8px;
+            color: #fff;
+            overflow-x: hidden;
+        }
+        h1 { color: #ffcc00; font-size: clamp(1.3rem, 3.5vw, 2rem); margin-bottom: 6px; text-shadow: 0 0 15px rgba(255,204,0,0.5); text-align: center; }
+        .subtitle { color: #88ccff; font-size: clamp(0.85rem, 2vw, 1rem); margin-bottom: 10px; text-align: center; }
+
+        .game-container {
+            display: flex;
+            gap: 15px;
+            width: 100%;
+            max-width: 1400px;
+            justify-content: center;
+            align-items: flex-start;
+            flex-wrap: wrap;
+        }
+        .canvas-wrapper { position: relative; flex: 0 0 auto; }
+        #gameCanvas {
+            width: clamp(400px, 60vw, 800px);
+            height: auto;
+            display: block;
+            border: 3px solid #3344aa;
+            border-radius: 12px;
+            box-shadow: 0 0 30px rgba(51,68,170,0.6), 0 8px 32px rgba(0,0,0,0.5);
+            background: #000;
+            image-rendering: -webkit-optimize-contrast;
+            image-rendering: crisp-edges;
+        }
+        .quiz-panel {
+            flex: 1; min-width: 320px; max-width: 450px;
+            background: rgba(10, 10, 60, 0.92);
+            border: 2px solid #3344aa;
+            border-radius: 12px;
+            padding: 15px;
+            box-shadow: 0 0 25px rgba(51, 68, 170, 0.4);
+        }
+        .quiz-panel h3 {
+            color: #ffcc00; font-size: 1.1rem; margin-bottom: 12px;
+            text-align: center; border-bottom: 2px solid #3344aa; padding-bottom: 8px;
+        }
+        .question-number { color: #88ccff; font-size: clamp(0.85rem, 2vw, 0.95rem); margin-bottom: 6px; text-align: center; font-weight: bold; }
+        .question-text {
+            color: #fff; font-size: clamp(1rem, 2.3vw, 1.2rem); font-weight: bold; margin-bottom: 15px;
+            padding: 14px; background: rgba(255, 204, 0, 0.1); border-radius: 10px;
+            border: 2px solid rgba(255, 204, 0, 0.3); text-align: center; line-height: 1.4;
+            min-height: 80px; display: flex; align-items: center; justify-content: center;
+        }
+        .options-grid { display: grid; grid-template-columns: 1fr; gap: 10px; margin-bottom: 12px; }
+        .option-btn {
+            display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+            background: rgba(51, 68, 170, 0.3); border: 2px solid #3344aa;
+            border-radius: 10px; color: #fff; font-size: clamp(0.9rem, 2vw, 1rem);
+            cursor: pointer; transition: all 0.2s; text-align: left;
+        }
+        .option-btn:hover { background: rgba(51, 68, 170, 0.6); border-color: #ffcc00; transform: translateX(5px); }
+        .option-btn.selected { background: rgba(255, 204, 0, 0.3); border-color: #ffcc00; box-shadow: 0 0 15px rgba(255, 204, 0, 0.3); }
+        .option-letter {
+            background: #ffcc00; color: #000; width: 32px; height: 32px;
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-weight: bold; font-size: 1rem; flex-shrink: 0;
+        }
+        .quiz-feedback {
+            text-align: center; padding: 12px; border-radius: 10px; margin-top: 10px;
+            font-weight: bold; font-size: clamp(0.9rem, 2vw, 1rem); min-height: 50px;
+            display: flex; align-items: center; justify-content: center; line-height: 1.3;
+        }
+        .quiz-feedback.correct { background: rgba(0, 255, 136, 0.2); border: 2px solid rgba(0, 255, 136, 0.4); color: #00ff88; }
+        .quiz-feedback.wrong { background: rgba(255, 68, 68, 0.2); border: 2px solid rgba(255, 68, 68, 0.4); color: #ff4444; }
+
+        .stats-bar {
+            width: 100%; max-width: 1400px; display: flex; justify-content: center;
+            gap: 20px; flex-wrap: wrap; margin-bottom: 10px; padding: 10px;
+            background: rgba(10, 10, 60, 0.85); border: 2px solid #3344aa; border-radius: 10px;
+        }
+        .stat-item { text-align: center; padding: 5px 15px; background: rgba(51, 68, 170, 0.2); border-radius: 8px; min-width: 100px; }
+        .stat-label { color: #aaa; font-size: 0.85rem; display: block; margin-bottom: 3px; }
+        .stat-value { color: #ffcc00; font-weight: bold; font-size: 1.2rem; }
+
+        .mobile-controls { display: none; margin-top: 10px; gap: 6px; }
+        .mobile-controls button { width: 55px; height: 55px; font-size: 1.3rem; background: rgba(51,68,170,0.4); border: 2px solid #3344aa; border-radius: 10px; color: #fff; cursor: pointer; }
+        @media (max-width: 1100px) {
+            .game-container { flex-direction: column; align-items: center; }
+            .quiz-panel { width: 95%; max-width: 800px; }
+            .mobile-controls { display: grid; grid-template-areas: ". up ." "left down right"; grid-template-columns: repeat(3, 55px); grid-template-rows: repeat(2, 55px); justify-content: center; }
+            .btn-up { grid-area: up; } .btn-down { grid-area: down; } .btn-left { grid-area: left; } .btn-right { grid-area: right; }
+        }
+        #messageOverlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,0.9); z-index: 10; border-radius: 12px; }
+        #messageOverlay.show { display: flex; }
+        .overlay-content { text-align: center; color: #fff; padding: 25px; max-width: 400px; }
+        .overlay-content h2 { font-size: 1.6rem; margin-bottom: 12px; }
+        .overlay-content p { font-size: 0.95rem; margin-bottom: 18px; color: #aaa; line-height: 1.5; }
+        .overlay-content button { padding: 12px 30px; font-size: 1.1rem; border: none; border-radius: 10px; cursor: pointer; font-weight: bold; transition: transform 0.15s; }
+        .overlay-content button:hover { transform: scale(1.05); }
+        .btn-start { background: linear-gradient(135deg,#ffcc00,#ff9900); color: #000; box-shadow: 0 0 15px rgba(255,204,0,0.4); }
+        .btn-restart { background: linear-gradient(135deg,#00ff88,#00aa55); color: #000; box-shadow: 0 0 15px rgba(0,255,136,0.4); }
+
+        .footer { margin-top: 12px; text-align: center; color: #88ccff; font-size: clamp(0.85rem, 2vw, 1rem); text-shadow: 0 0 10px rgba(136,204,255,0.3); padding: 10px; }
+        .footer .name { color: #ffcc00; font-weight: bold; font-size: clamp(1rem, 2.3vw, 1.2rem); margin-bottom: 3px; }
+        .footer .school { font-size: clamp(0.85rem, 2vw, 1rem); }
+    </style>
+</head>
+<body>
+    <h1>🟡 PAC-MAN QUIZ ANTI-BULLYING</h1>
+    <p class="subtitle">Leia a pergunta. Coma a letra correta nos 4 cantos! Use os portais 🚪</p>
+
+    <div class="stats-bar">
+        <div class="stat-item"><span class="stat-label">❤️ Vidas</span><span class="stat-value" id="livesDisplay">3</span></div>
+        <div class="stat-item"><span class="stat-label">🏆 Pontos</span><span class="stat-value" id="scoreDisplay">0</span></div>
+        <div class="stat-item"><span class="stat-label">✅ Acertos</span><span class="stat-value" id="correctDisplay">0</span></div>
+        <div class="stat-item"><span class="stat-label">❌ Erros</span><span class="stat-value" id="wrongDisplay">0</span></div>
+        <div class="stat-item"><span class="stat-label">📝 Pergunta</span><span class="stat-value" id="qCountDisplay">-</span></div>
+        <div class="stat-item"><span class="stat-label">⚡ Poder</span><span class="stat-value" id="powerDisplay">---</span></div>
+    </div>
+
+    <div class="game-container">
+        <div class="canvas-wrapper">
+            <canvas id="gameCanvas" width="520" height="572"></canvas>
+            <div id="messageOverlay">
+                <div class="overlay-content">
+                    <h2 id="overlayTitle">🟡 PAC-MAN QUIZ</h2>
+                    <p id="overlayText">Responda perguntas sobre bullying! As letras A, B, C, D ficam nos 4 cantos. Coma a resposta correta para ganhar poder. Errou = perde vida! Use os portais laterais 🚪!</p>
+                    <button class="btn-start" id="overlayBtn" onclick="startGame()">▶ JOGAR</button>
+                </div>
+            </div>
+            <div class="mobile-controls">
+                <button class="btn-up" onclick="setDirection(0,-1)">⬆️</button>
+                <button class="btn-left" onclick="setDirection(-1,0)">⬅️</button>
+                <button class="btn-down" onclick="setDirection(0,1)">⬇️</button>
+                <button class="btn-right" onclick="setDirection(1,0)">➡️</button>
+            </div>
+        </div>
+
+        <div class="quiz-panel">
+            <h3>📋 PERGUNTAS</h3>
+            <div class="question-number" id="questionNumber">Prepare-se...</div>
+            <div class="question-text" id="questionText">Clique em JOGAR para começar!</div>
+            <div class="options-grid" id="optionsGrid">
+                <div class="option-btn" onclick="highlightOption(0)"><div class="option-letter">A</div><span id="optA">-</span></div>
+                <div class="option-btn" onclick="highlightOption(1)"><div class="option-letter">B</div><span id="optB">-</span></div>
+                <div class="option-btn" onclick="highlightOption(2)"><div class="option-letter">C</div><span id="optC">-</span></div>
+                <div class="option-btn" onclick="highlightOption(3)"><div class="option-letter">D</div><span id="optD">-</span></div>
+            </div>
+            <div class="quiz-feedback" id="quizFeedback"></div>
+        </div>
+    </div>
+
+    <div class="footer">
+        <div class="name">MÔNICA LIMA - 2026</div>
+        <div class="school">CIEP 183 - JOÃO VITTA</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const TILE = 26;
+        const COLS = 20;
+        const ROWS = 22;
+
+        const MAP_TEMPLATE = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,1,1,1,1,0,1,0,1,1,0,0,1],
+            [1,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,0,1],
+            [1,1,1,1,0,1,1,1,2,1,2,1,1,1,0,1,1,1,1,1],
+            [1,2,2,2,0,1,2,2,2,2,2,2,2,1,0,2,2,2,2,1],
+            [1,1,1,1,0,1,2,1,1,1,1,1,2,1,0,1,1,1,1,1],
+            [9,2,2,2,0,2,2,1,2,2,2,1,2,2,0,2,2,2,2,9],
+            [9,0,0,0,0,1,2,1,0,0,0,1,2,1,0,0,0,0,0,9],
+            [9,2,2,2,0,1,2,2,2,2,2,2,2,1,0,2,2,2,2,9],
+            [1,1,1,1,0,1,2,1,1,1,1,1,2,1,0,1,1,1,1,1],
+            [1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,0,0,1],
+            [1,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1],
+            [1,1,0,1,0,1,0,1,1,1,1,1,0,1,0,1,0,1,1,1],
+            [1,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,0,1],
+            [1,0,1,1,1,1,1,1,0,1,0,1,1,1,1,1,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+        ];
+
+        const QUESTIONS = [
+            { q: "O que é bullying?", opts: ["Brincadeira entre amigos", "Agressão repetida e intencional", "Uma forma de esporte", "Apenas um conflito passageiro"], correct: 1, exp: "Bullying é agressão repetida e intencional, física ou psicológica." },
+            { q: "O que é cyberbullying?", opts: ["Bullying na escola", "Bullying por adultos", "Bullying via internet/redes sociais", "Bullying apenas verbal"], correct: 2, exp: "Cyberbullying acontece através de meios digitais." },
+            { q: "Se você presencia bullying, o que deve fazer?", opts: ["Ignorar", "Gravar e postar", "Rir junto", "Reportar a um adulto de confiança"], correct: 3, exp: "Denunciar a um adulto é a atitude correta." },
+            { q: "Qual consequência do bullying na vítima?", opts: ["Melhora escolar", "Aumento da autoestima", "Ansiedade e isolamento", "Mais popularidade"], correct: 2, exp: "Pode causar ansiedade, depressão e isolamento social." },
+            { q: "O que significa ser 'espectador'?", opts: ["Quem pratica", "Quem sofre", "Quem presencia e não faz nada", "Quem defende"], correct: 2, exp: "Espectador é quem vê e permanece em silêncio." },
+            { q: "Bullying pode acontecer entre adultos?", opts: ["Não, só crianças", "Sim, no trabalho e outros ambientes", "Apenas adolescentes", "Só em escolas públicas"], correct: 1, exp: "Ocorre em qualquer ambiente, inclusive no trabalho." },
+            { q: "Qual atitude combate o bullying?", opts: ["Empatia e respeito", "Ignorar sentimentos", "Expor a vítima", "Responder com violência"], correct: 0, exp: "Empatia e respeito são fundamentais." },
+            { q: "Bullying físico inclui:", opts: ["Espalhar fofocas", "Empurrar e agredir fisicamente", "Excluir do grupo", "Mensagens ofensivas"], correct: 1, exp: "Envolve agressões corporais repetidas." },
+            { q: "Excluir alguém propositalmente é:", opts: ["Físico", "Verbal", "Social/relacional", "Não é bullying"], correct: 2, exp: "É bullying social ou relacional." },
+            { q: "O que a vítima deve fazer?", opts: ["Guardar para si", "Faltar sempre", "Conversar com alguém de confiança", "Responder com violência"], correct: 2, exp: "Buscar ajuda é o primeiro passo." },
+            { q: "Bullying é crime no Brasil?", opts: ["Não, é brincadeira", "Sim, Lei 13.185/2015", "Só se houver sangue", "Apenas em escolas"], correct: 1, exp: "Existe lei específica desde 2015." },
+            { q: "Bullying verbal é:", opts: ["Apenas xingamentos", "Palavras, apelidos e humilhações repetidas", "Gritar uma vez", "Dar opinião"], correct: 1, exp: "Inclui apelidos e humilhações repetidas." },
+            { q: "Como a escola previne bullying?", opts: ["Ignorando", "Punindo a vítima", "Conscientização e acolhimento", "Proibindo conversas"], correct: 2, exp: "Programas educativos são essenciais." },
+            { q: "Diferença conflito vs bullying:", opts: ["Não há diferença", "Conflito é pontual; bullying é repetitivo", "Bullying é sempre físico", "Conflito envolve mais pessoas"], correct: 1, exp: "O bullying é intencional e sistemático." },
+            { q: "Frase que combate bullying:", opts: ["É só brincadeira", "Você merece", "Não é legal fazer isso", "Todo mundo faz"], correct: 2, exp: "Reconhecer o erro é o primeiro passo." },
+            { q: "O que é bullying psicológico?", opts: ["Bater nos colegas", "Humilhar, ameaçar e intimidar", "Fazer piadas leves", "Conversar com alguém"], correct: 1, exp: "Envolve humilhação, ameaça e intimidação sistemática." },
+            { q: "Por que os agressores praticam bullying?", opts: ["Porque são felizes", "Para se sentirem poderosos ou por imitação", "Porque foram incentivados", "Sem motivo nenhum"], correct: 1, exp: "Muitas vezes buscam poder ou reproduzem violência que sofreram." },
+            { q: "O que fazer se você é alvo de bullying?", opts: ["Fingir que não existe", "Guardar tudo para si", "Pedir ajuda a um adulto de confiança", "Isolar-se dos amigos"], correct: 2, exp: "Pedir ajuda é essencial para resolver a situação." },
+            { q: "Bullying pode deixar marcas para a vida toda?", opts: ["Não, é passageiro", "Sim, pode causar traumas duradouros", "Só em adultos", "Apenas físicas"], correct: 1, exp: "Pode causar sequelas psicológicas permanentes." },
+            { q: "Qual o papel da escola no combate ao bullying?", opts: ["Nenhum, é problema dos pais", "Criar programas de prevenção e mediação", "Apenas punir os agressores", "Transferir os envolvidos"], correct: 1, exp: "A escola deve prevenir, mediar e acolher." },
+            { q: "O que é 'stalking' escolar?", opts: ["Fazer lição de casa", "Perseguir e assediar alguém repetidamente", "Conversar no recreio", "Participar de grupos"], correct: 1, exp: "É uma forma de assédio e perseguição." },
+            { q: "Fofoca e difamação são formas de:", opts: ["Amizade", "Bullying", "Brincadeira saudável", "Conversa normal"], correct: 1, exp: "Espalhar mentiras é bullying indireto/relacional." },
+            { q: "Quem pratica bullying precisa de:", opts: ["Apoio psicológico e orientação", "Mais castigos físicos", "Ser ignorado", "Ficar sem estudar"], correct: 0, exp: "O agressor também precisa de ajuda para mudar." },
+            { q: "Bullying homofóbico é baseado em:", opts: ["Orientação sexual ou identidade de gênero", "Renda familiar", "Nota escolar", "Local de moradia"], correct: 0, exp: "É violência baseada em orientação ou identidade." },
+            { q: "Como a internet potencializa o bullying?", opts: ["Diminuindo a visibilidade", "Permitindo anonimato e alcance global", "Apenas entre conhecidos", "Não tem relação"], correct: 1, exp: "O anonimato e o alcance amplificam o dano." },
+            { q: "O que é um 'aliado' no contexto do bullying?", opts: ["Quem ignora a situação", "Quem defende e apoia a vítima", "Quem pratica também", "O professor ausente"], correct: 1, exp: "Aliados são quem tomam partido a favor da vítima." },
+            { q: "Bullying pode ocorrer no ambiente de trabalho?", opts: ["Não, é só na escola", "Sim, chamado de assédio moral", "Apenas entre chefes", "Só em empresas grandes"], correct: 1, exp: "No trabalho é conhecido como assédio moral." },
+            { q: "Qual a importância da escuta ativa contra o bullying?", opts: ["Não faz diferença", "Faz a vítima se sentir acolhida e valida", "Apenas para professores", "Só em casos graves"], correct: 1, exp: "Ouvir com empatia é o primeiro passo para ajudar." },
+            { q: "O que é 'gaslighting' no bullying?", opts: ["Fazer elogios falsos", "Manipular alguém a duvidar da sua própria percepção", "Dar presentes", "Conversar abertamente"], correct: 1, exp: "É manipulação psicológica que faz a vítima duvidar de si." },
+            { q: "A lei brasileira obriga escolas a combaterem o bullying?", opts: ["Não, é opcional", "Sim, é obrigação legal", "Só escolas públicas", "Apenas se houver denúncia"], correct: 1, exp: "A lei obriga as escolas a adotarem medidas preventivas." }
+        ];
+
+        let gameMap = [];
+        let pacman = { x: 9, y: 15, dirX: 0, dirY: 0, nextDirX: 0, nextDirY: 0, mouthAngle: 0, moveTimer: 0, moveSpeed: 9 };
+        let ghosts = [];
+        let score = 0, lives = 3, correctCount = 0, wrongCount = 0;
+        let powerMode = false, powerTimer = 0;
+        let gameOver = false, gamePaused = false, gameStarted = false;
+        let dotsRemaining = 0, animFrame = 0, messageTimer = 0, currentMessage = "";
+        let showFloatingText = [];
+        let currentQuestionIndex = 0, questionActive = false;
+        let answerPositions = [], answeredThisRound = false;
+
+        const CORNERS = [
+            { letter: 'A', x: 1, y: 1 },
+            { letter: 'B', x: 18, y: 1 },
+            { letter: 'C', x: 1, y: 20 },
+            { letter: 'D', x: 18, y: 20 }
+        ];
+
+        const GHOST_TYPES = [
+            { name: "Verbal", color: "#ff4444", emoji: "💬", startX: 8, startY: 9, behavior: "chaser" },
+            { name: "Social", color: "#aa44ff", emoji: "🚫", startX: 10, startY: 9, behavior: "ambusher" },
+            { name: "Cyber", color: "#44aaff", emoji: "📱", startX: 9, startY: 11, behavior: "random" },
+            { name: "Físico", color: "#ff8844", emoji: "👊", startX: 11, startY: 11, behavior: "patroller" }
+        ];
+
+        function resetMap() {
+            gameMap = MAP_TEMPLATE.map(row => [...row]);
+            dotsRemaining = 0;
+            for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++) if(gameMap[r][c]===0) dotsRemaining++;
+        }
+        function resetPacman() { pacman.x=9; pacman.y=15; pacman.dirX=0; pacman.dirY=0; pacman.nextDirX=0; pacman.nextDirY=0; pacman.moveTimer=0; }
+        function initGhosts() {
+            ghosts = GHOST_TYPES.map((t,i) => ({
+                x: t.startX, y: t.startY, dirX: [0,1,0,-1][i], dirY: [-1,0,1,0][i],
+                scared: false, eaten: false, type: t, moveTimer: 0,
+                moveSpeed: 22 + i*3, homeTimer: i*50
+            }));
+        }
+        function isWall(x,y) { if(y<0||y>=ROWS) return true; if(x<0||x>=COLS) return false; return gameMap[y][x]===1; }
+        function canMove(x,y,dx,dy) {
+            let nx=x+dx, ny=y+dy;
+            if(nx<0) nx=COLS-1; if(nx>=COLS) nx=0;
+            if(ny<0||ny>=ROWS) return false;
+            return !isWall(nx,ny);
+        }
+        function handlePortal() {
+            if(pacman.x<0) pacman.x=COLS-1; if(pacman.x>=COLS) pacman.x=0;
+            for(let g of ghosts) { if(g.x<0)g.x=COLS-1; if(g.x>=COLS)g.x=0; }
+        }
+        function getGhostTarget(g) {
+            if(g.scared) return {x:Math.floor(Math.random()*COLS),y:Math.floor(Math.random()*ROWS)};
+            if(g.eaten) return {x:9,y:9};
+            if(g.type.behavior==='chaser') return {x:pacman.x+pacman.dirX*3,y:pacman.y+pacman.dirY*3};
+            if(g.type.behavior==='ambusher') return {x:pacman.x+pacman.dirX*4,y:pacman.y+pacman.dirY*4};
+            if(g.type.behavior==='random') return Math.random()<0.05 ? {x:Math.floor(Math.random()*COLS),y:Math.floor(Math.random()*ROWS)} : {x:pacman.x,y:pacman.y};
+            let d=Math.abs(g.x-pacman.x)+Math.abs(g.y-pacman.y);
+            return d<4 ? {x:pacman.x,y:pacman.y} : {x:19-g.x,y:1};
+        }
+        function moveGhost(g) {
+            if(g.homeTimer>0){g.homeTimer--;return;}
+            g.moveTimer++;
+            let spd = g.eaten ? 10 : (g.scared ? 26 : g.moveSpeed);
+            if(g.moveTimer%spd!==0) return;
+            let t=getGhostTarget(g), best=Infinity, bestD=null;
+            for(let d of [{dx:0,dy:-1},{dx:0,dy:1},{dx:-1,dy:0},{dx:1,dy:0}]){
+                if(d.dx===-g.dirX && d.dy===-g.dirY && !g.eaten) continue;
+                let nx=g.x+d.dx, ny=g.y+d.dy;
+                if(nx<0)nx=COLS-1; if(nx>=COLS)nx=0; if(ny<0||ny>=ROWS||isWall(nx,ny)) continue;
+                let dist=Math.pow(nx-t.x,2)+Math.pow(ny-t.y,2);
+                if(dist<best){best=dist;bestD=d;}
+            }
+            if(bestD){g.dirX=bestD.dx;g.dirY=bestD.dy;g.x+=g.dirX;g.y+=g.dirY;if(g.x<0)g.x=COLS-1;if(g.x>=COLS)g.x=0;}
+            if(g.eaten&&g.x===9&&g.y===9){g.eaten=false;g.scared=false;}
+        }
+        function movePacman() {
+            pacman.moveTimer++;
+            let spd = powerMode ? 7 : pacman.moveSpeed;
+            if(pacman.moveTimer%spd!==0) return;
+            if(canMove(pacman.x,pacman.y,pacman.nextDirX,pacman.nextDirY)){pacman.dirX=pacman.nextDirX;pacman.dirY=pacman.nextDirY;}
+            if(canMove(pacman.x,pacman.y,pacman.dirX,pacman.dirY)){pacman.x+=pacman.dirX;pacman.y+=pacman.dirY;}
+            handlePortal();
+            if(gameMap[pacman.y][pacman.x]===0){gameMap[pacman.y][pacman.x]=2;score+=5;dotsRemaining--;}
+            for(let ap of answerPositions){
+                if(ap.x===pacman.x&&ap.y===pacman.y&&!answeredThisRound){
+                    answeredThisRound=true;
+                    let qi=currentQuestionIndex-1;
+                    if(ap.correct){
+                        score+=100;correctCount++;activatePower();
+                        showFloat(ap.x*TILE+TILE/2, ap.y*TILE, `✅ +100`, 80, "#00ff88");
+                        setFeedback(`✅ Correto! ${QUESTIONS[qi].exp}`, 'correct');
+                    } else {
+                        lives--;wrongCount++;
+                        showFloat(ap.x*TILE+TILE/2, ap.y*TILE, `❌ -1 vida`, 80, "#ff4444");
+                        setFeedback(`❌ Errado! ${QUESTIONS[qi].exp}`, 'wrong');
+                    }
+                    clearLetters();updateUI();
+                    if(lives<=0){gameOver=true;showOverlay("😢 GAME OVER",`Acertos: ${correctCount}/${QUESTIONS.length}. Denuncie o bullying!`,"🔄 JOGAR DE NOVO",true);return;}
+                    setTimeout(()=>{if(!gameOver)loadQuestion()},2000);
+                    return;
+                }
+            }
+            checkGhostCollision();
+            if(dotsRemaining<=0&&questionActive){showMessage("⚠️ Vá buscar a resposta!");}
+        }
+        function activatePower(){powerMode=true;powerTimer=350;ghosts.forEach(g=>{if(!g.eaten)g.scared=true;});}
+        function checkGhostCollision(){for(let g of ghosts){if(g.homeTimer>0)continue;if(g.x===pacman.x&&g.y===pacman.y){if(g.scared&&!g.eaten){g.eaten=true;g.scared=false;score+=200;showFloat(g.x*TILE+TILE/2,g.y*TILE,"👻+200",80,"#00ff88");}else if(!g.eaten)pacmanDie();}}}
+        function pacmanDie(){lives--;updateUI();if(lives<=0){gameOver=true;showOverlay("😢 GAME OVER",`Acertos: ${correctCount}/${QUESTIONS.length}.`,"🔄 JOGAR DE NOVO",true);}else{showMessage("💔 Não desista!");resetPacman();initGhosts();powerMode=false;}}
+        function clearLetters(){answerPositions.forEach(ap=>gameMap[ap.y][ap.x]=0);answerPositions=[];}
+        function placeLetters(){
+            clearLetters();
+            if(currentQuestionIndex>=QUESTIONS.length){gameOver=true;showOverlay("🎉 PARABÉNS!",`Quiz completo! ${correctCount}/${QUESTIONS.length} acertos. Você é incrível! 💪`,"🔄 JOGAR DE NOVO",true);return;}
+            const q=QUESTIONS[currentQuestionIndex];
+            for(let i=0;i<4;i++){let p=CORNERS[i];answerPositions.push({letter:['A','B','C','D'][i],x:p.x,y:p.y,correct:i===q.correct,optionText:q.opts[i]});gameMap[p.y][p.x]=5+i;}
+        }
+        function loadQuestion(){
+            if(currentQuestionIndex>=QUESTIONS.length)return;
+            answeredThisRound=false;questionActive=true;
+            let q=QUESTIONS[currentQuestionIndex];
+            document.getElementById('questionNumber').textContent=`Pergunta ${currentQuestionIndex+1} de ${QUESTIONS.length}`;
+            document.getElementById('questionText').textContent=q.q;
+            document.getElementById('optA').textContent=q.opts[0];
+            document.getElementById('optB').textContent=q.opts[1];
+            document.getElementById('optC').textContent=q.opts[2];
+            document.getElementById('optD').textContent=q.opts[3];
+            document.getElementById('quizFeedback').textContent='';document.getElementById('quizFeedback').className='quiz-feedback';
+            document.querySelectorAll('.option-btn').forEach(b=>b.classList.remove('selected'));
+            placeLetters();
+            showMessage(`📝 Pergunta ${currentQuestionIndex+1}: Coma a letra correta no canto!`);
+            currentQuestionIndex++;updateUI();
+        }
+        function highlightOption(idx){
+            if(!questionActive||answeredThisRound)return;
+            document.querySelectorAll('.option-btn').forEach(b=>b.classList.remove('selected'));
+            document.querySelectorAll('.option-btn')[idx].classList.add('selected');
+        }
+        function setFeedback(t,type){quizFeedback={text:t,type:type,timer:type?180:0};}
+        function showFloat(x,y,t,tm,c){showFloatingText.push({x,y,text:t,timer:tm,color:c});}
+        function showMessage(t){currentMessage=t;messageTimer=140;}
+
+        function drawMap(){
+            for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+                let x=c*TILE,y=r*TILE;
+                if(gameMap[r][c]===1){ctx.fillStyle='#1a1a5e';ctx.fillRect(x,y,TILE,TILE);ctx.strokeStyle='#3344aa';ctx.lineWidth=1;ctx.strokeRect(x+1,y+1,TILE-2,TILE-2);}
+                else if(gameMap[r][c]===0){ctx.fillStyle='#ffcc88';ctx.beginPath();ctx.arc(x+TILE/2,y+TILE/2,3,0,Math.PI*2);ctx.fill();}
+                else if(gameMap[r][c]>=5){
+                    let i=gameMap[r][c]-5, letter=['A','B','C','D'][i], pulse=Math.sin(animFrame*0.08)*2;
+                    let cols=['#ffcc00','#ff6688','#66ccff','#88ff66'][i];
+                    ctx.shadowColor=cols;ctx.shadowBlur=10+pulse;
+                    ctx.fillStyle='rgba(0,0,0,0.6)';ctx.beginPath();ctx.arc(x+TILE/2,y+TILE/2,TILE/2-2,0,Math.PI*2);ctx.fill();
+                    ctx.shadowBlur=0;ctx.fillStyle=cols;ctx.beginPath();ctx.arc(x+TILE/2,y+TILE/2,TILE/2-4,0,Math.PI*2);ctx.fill();
+                    ctx.fillStyle='#000';ctx.font='bold 16px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
+                    ctx.fillText(letter,x+TILE/2,y+TILE/2+1);ctx.textBaseline='alphabetic';
+                }
+            }
+        }
+        function drawPortals(){
+            for(let r=9;r<=11;r++){
+                let y=r*TILE;
+                ctx.fillStyle='rgba(0,200,255,0.25)';ctx.fillRect(0,y,TILE,TILE);ctx.fillRect(COLS*TILE-TILE,y,TILE,TILE);
+                ctx.strokeStyle='#00ccff';ctx.lineWidth=2;ctx.setLineDash([4,3]);
+                ctx.strokeRect(2,y+2,TILE-4,TILE-4);ctx.strokeRect(COLS*TILE-TILE+2,y+2,TILE-4,TILE-4);ctx.setLineDash([]);
+                ctx.font='14px Arial';ctx.textAlign='center';ctx.fillStyle='#00ccff';
+                ctx.fillText('🚪',TILE/2,y+TILE/2+5);ctx.fillText('🚪',COLS*TILE-TILE/2,y+TILE/2+5);
+            }
+            ctx.font='10px Arial';ctx.fillStyle='rgba(0,200,255,0.6)';ctx.textAlign='center';
+            ctx.fillText('→',TILE/2,9*TILE-3);ctx.fillText('←',COLS*TILE-TILE/2,9*TILE-3);
+        }
+        function drawPacman(){
+            let x=pacman.x*TILE+TILE/2,y=pacman.y*TILE+TILE/2;
+            pacman.mouthAngle+=(pacman.dirX||pacman.dirY)?0.12:0;
+            let m=Math.abs(Math.sin(pacman.mouthAngle))*0.35+0.05;
+            let a=0;if(pacman.dirX===1)a=0;else if(pacman.dirX===-1)a=Math.PI;else if(pacman.dirY===-1)a=-Math.PI/2;else if(pacman.dirY===1)a=Math.PI/2;
+            ctx.shadowColor='#ffcc00';ctx.shadowBlur=powerMode?18:5;ctx.fillStyle='#ffcc00';
+            ctx.beginPath();ctx.arc(x,y,TILE/2-2,a+m*Math.PI,a-m*Math.PI+2*Math.PI);ctx.lineTo(x,y);ctx.closePath();ctx.fill();
+            ctx.shadowBlur=0;ctx.fillStyle='#000';ctx.beginPath();ctx.arc(x+Math.cos(a-0.5)*5,y+Math.sin(a-0.5)*5,2,0,Math.PI*2);ctx.fill();
+        }
+        function drawGhost(g){
+            if(g.homeTimer>0)return;
+            let x=g.x*TILE+TILE/2,y=g.y*TILE+TILE/2,r=TILE/2-2;
+            let col=g.eaten?'#fff':g.scared?(powerTimer<100&&Math.floor(animFrame/8)%2?'#fff':'#4444ff'):g.type.color;
+            ctx.shadowColor=col;ctx.shadowBlur=g.scared?10:4;ctx.fillStyle=col;
+            ctx.beginPath();ctx.arc(x,y-3,r,Math.PI,0,false);ctx.lineTo(x+r,y+r);
+            for(let i=3;i>=-3;i--)ctx.lineTo(x+(i/3)*r,y+r+Math.sin(animFrame*0.2+i)*2);
+            ctx.lineTo(x-r,y+r);ctx.closePath();ctx.fill();ctx.shadowBlur=0;
+            if(!g.eaten){
+                ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x-4,y-4,3.5,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(x+4,y-4,3.5,0,Math.PI*2);ctx.fill();
+                let px=g.scared?0:Math.max(-1.5,Math.min(1.5,(pacman.x-g.x)*0.5));let py=g.scared?0:Math.max(-1.5,Math.min(1.5,(pacman.y-g.y)*0.5));
+                ctx.fillStyle=g.scared?'#fff':'#000';ctx.beginPath();ctx.arc(x-4+px,y-4+py,g.scared?1:2,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(x+4+px,y-4+py,g.scared?1:2,0,Math.PI*2);ctx.fill();
+                if(g.scared){ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x-5,y+4);for(let i=0;i<5;i++)ctx.lineTo(x-5+i*2.5,y+(i%2?3:5));ctx.stroke();}
+            }else{ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x-4,y-3,3,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(x+4,y-3,3,0,Math.PI*2);ctx.fill();}
+            if(!g.scared&&!g.eaten){ctx.font='10px Arial';ctx.textAlign='center';ctx.fillText(g.type.emoji,x,y+r-2);}
+        }
+        function drawFloats(){
+            for(let i=showFloatingText.length-1;i>=0;i--){
+                let f=showFloatingText[i];
+                ctx.globalAlpha=Math.min(1,f.timer/30);ctx.fillStyle=f.color;
+                ctx.font='bold 13px Arial';ctx.textAlign='center';
+                ctx.fillText(f.text,f.x,f.y-(90-f.timer)*0.35);
+                ctx.globalAlpha=1;f.timer--;
+                if(f.timer<=0)showFloatingText.splice(i,1);
+            }
+        }
+        function drawMsg(){
+            if(messageTimer>0&&currentMessage){
+                let a=Math.min(1,messageTimer/30);ctx.globalAlpha=a;
+                ctx.fillStyle='rgba(0,0,0,0.88)';
+                let w=canvas.width-60;ctx.fillRect(30,canvas.height/2-22,w,44);
+                ctx.strokeStyle='#ffcc00';ctx.lineWidth=2;ctx.strokeRect(30,canvas.height/2-22,w,44);
+                ctx.fillStyle='#ffcc00';ctx.font='bold 14px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
+                ctx.fillText(currentMessage,canvas.width/2,canvas.height/2);
+                ctx.textBaseline='alphabetic';ctx.globalAlpha=1;messageTimer--;
+            }
+        }
+        function drawHUD(){
+            if(powerMode){
+                let bw=(powerTimer/350)*(canvas.width-40);
+                ctx.fillStyle='rgba(255,204,0,0.2)';ctx.fillRect(20,6,canvas.width-40,8);
+                ctx.fillStyle=powerTimer>80?'#ffcc00':'#ff4444';ctx.fillRect(20,6,bw,8);
+                ctx.strokeStyle='#ffcc00';ctx.lineWidth=1;ctx.strokeRect(20,6,canvas.width-40,8);
+            }
+        }
+        function updateUI(){
+            document.getElementById('scoreDisplay').textContent=score;
+            document.getElementById('livesDisplay').textContent='❤️'.repeat(Math.max(0,lives));
+            document.getElementById('correctDisplay').textContent=correctCount;
+            document.getElementById('wrongDisplay').textContent=wrongCount;
+            document.getElementById('powerDisplay').textContent=powerMode?`⚡ ${Math.ceil(powerTimer/60)}s`:'---';
+            document.getElementById('qCountDisplay').textContent=`${currentQuestionIndex}/${QUESTIONS.length}`;
+        }
+        function showOverlay(t,txt,btn,isR){
+            document.getElementById('overlayTitle').textContent=t;
+            document.getElementById('overlayText').textContent=txt;
+            let b=document.getElementById('overlayBtn');b.textContent=btn;b.className=isR?'btn-restart':'btn-start';
+            document.getElementById('messageOverlay').classList.add('show');
+        }
+        function hideOverlay(){document.getElementById('messageOverlay').classList.remove('show');}
+        function gameLoop(){
+            if(!gameStarted||gameOver||gamePaused){if(!gameOver&&gameStarted)requestAnimationFrame(gameLoop);return;}
+            animFrame++;
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            ctx.fillStyle='#0a0a1a';ctx.fillRect(0,0,canvas.width,canvas.height);
+            drawMap();drawPortals();drawHUD();
+            movePacman();ghosts.forEach(moveGhost);
+            if(powerMode){powerTimer--;if(powerTimer<=0){powerMode=false;ghosts.forEach(g=>g.scared=false);}}
+            drawPacman();ghosts.forEach(drawGhost);drawFloats();drawMsg();
+            updateUI();
+            requestAnimationFrame(gameLoop);
+        }
+        function startGame(){
+            hideOverlay();
+            score=0;lives=3;correctCount=0;wrongCount=0;powerMode=false;gameOver=false;
+            gamePaused=false;gameStarted=true;showFloatingText=[];
+            currentQuestionIndex=0;answeredThisRound=false;
+            resetMap();resetPacman();initGhosts();updateUI();
+            setTimeout(loadQuestion,500);
+            requestAnimationFrame(gameLoop);
+        }
+        function setDirection(dx,dy){pacman.nextDirX=dx;pacman.nextDirY=dy;}
+        document.addEventListener('keydown',e=>{
+            if(!gameStarted)return;
+            switch(e.key){
+                case'ArrowUp':case'w':case'W':e.preventDefault();setDirection(0,-1);break;
+                case'ArrowDown':case's':case'S':e.preventDefault();setDirection(0,1);break;
+                case'ArrowLeft':case'a':case'A':e.preventDefault();setDirection(-1,0);break;
+                case'ArrowRight':case'd':case'D':e.preventDefault();setDirection(1,0);break;
+                case'1':highlightOption(0);break;case'2':highlightOption(1);break;
+                case'3':highlightOption(2);break;case'4':highlightOption(3);break;
+                case'p':case'P':gamePaused=!gamePaused;if(gamePaused)showMessage("⏸️ Pausado");if(!gamePaused)requestAnimationFrame(gameLoop);break;
+            }
+        });
+        let tsx=0,tsy=0;
+        canvas.addEventListener('touchstart',e=>{tsx=e.touches[0].clientX;tsy=e.touches[0].clientY;});
+        canvas.addEventListener('touchend',e=>{let dx=e.changedTouches[0].clientX-tsx,dy=e.changedTouches[0].clientY-tsy;if(Math.abs(dx)>Math.abs(dy))setDirection(dx>0?1:-1,0);else setDirection(0,dy>0?1:-1);});
+        resetMap();initGhosts();
+        showOverlay("🟡 PAC-MAN QUIZ","30 perguntas sobre bullying! Respostas nos 4 cantos. Coma a correta para ganhar poder. Errou = perde vida! Use os portais 🚪 para atalhos!","▶ JOGAR",false);
+        ctx.fillStyle='#0a0a1a';ctx.fillRect(0,0,canvas.width,canvas.height);drawMap();drawPortals();
+    </script>
+</body>
+</html>
