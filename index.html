@@ -84,12 +84,13 @@
 
         .stats-bar {
             width: 100%; max-width: 1400px; display: flex; justify-content: center;
-            gap: 20px; flex-wrap: wrap; margin-bottom: 10px; padding: 10px;
+            gap: 15px; flex-wrap: wrap; margin-bottom: 10px; padding: 10px;
             background: rgba(10, 10, 60, 0.85); border: 2px solid #3344aa; border-radius: 10px;
         }
-        .stat-item { text-align: center; padding: 5px 15px; background: rgba(51, 68, 170, 0.2); border-radius: 8px; min-width: 100px; }
-        .stat-label { color: #aaa; font-size: 0.85rem; display: block; margin-bottom: 3px; }
-        .stat-value { color: #ffcc00; font-weight: bold; font-size: 1.2rem; }
+        .stat-item { text-align: center; padding: 5px 12px; background: rgba(51, 68, 170, 0.2); border-radius: 8px; min-width: 90px; }
+        .stat-label { color: #aaa; font-size: 0.8rem; display: block; margin-bottom: 3px; }
+        .stat-value { color: #ffcc00; font-weight: bold; font-size: 1.1rem; cursor: pointer; user-select: none; }
+        .stat-item:hover { background: rgba(51, 68, 170, 0.35); }
 
         .mobile-controls { display: none; margin-top: 10px; gap: 6px; }
         .mobile-controls button { width: 55px; height: 55px; font-size: 1.3rem; background: rgba(51,68,170,0.4); border: 2px solid #3344aa; border-radius: 10px; color: #fff; cursor: pointer; }
@@ -125,6 +126,7 @@
         <div class="stat-item"><span class="stat-label">❌ Erros</span><span class="stat-value" id="wrongDisplay">0</span></div>
         <div class="stat-item"><span class="stat-label">📝 Pergunta</span><span class="stat-value" id="qCountDisplay">-</span></div>
         <div class="stat-item"><span class="stat-label">⚡ Poder</span><span class="stat-value" id="powerDisplay">---</span></div>
+        <div class="stat-item" onclick="toggleMute()" style="cursor:pointer;" title="Ligar/Desligar Som"><span class="stat-label">🔊 Som</span><span class="stat-value" id="muteBtn">🔊</span></div>
     </div>
 
     <div class="game-container">
@@ -165,6 +167,66 @@
     </div>
 
     <script>
+        // === SISTEMA DE ÁUDIO (Web Audio API) ===
+        let audioCtx = null;
+        let isMuted = false;
+        let bgMusicPlaying = false;
+        let bgMusicInterval = null;
+        let bgNoteIndex = 0;
+        let chompToggle = false;
+        const BG_MELODY = [262, 330, 392, 330, 262, 294, 349, 294, 330, 392, 440, 392, 330, 294, 262, 196];
+
+        function initAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function playSound(freq, type, duration, delay = 0, vol = 0.1) {
+            if (isMuted || !audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime + delay);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(audioCtx.currentTime + delay);
+            osc.stop(audioCtx.currentTime + delay + duration);
+        }
+
+        function sfxCorrect() { playSound(523, 'sine', 0.1); playSound(659, 'sine', 0.1, 0.1); playSound(784, 'sine', 0.2, 0.2); }
+        function sfxWrong() { playSound(200, 'sawtooth', 0.2); playSound(150, 'sawtooth', 0.3, 0.15); }
+        function sfxPower() { for(let i=0;i<5;i++) playSound(300+i*80, 'square', 0.06, i*0.05, 0.08); }
+        function sfxEat() { playSound(400, 'triangle', 0.1); playSound(600, 'triangle', 0.12, 0.05); }
+        function sfxDie() { playSound(400, 'sawtooth', 0.15); playSound(300, 'sawtooth', 0.2, 0.12); playSound(200, 'sawtooth', 0.4, 0.25); }
+        function sfxChomp() {
+            if (isMuted || !audioCtx) return;
+            const freq = chompToggle ? 150 : 200;
+            playSound(freq, 'triangle', 0.06);
+            chompToggle = !chompToggle;
+        }
+
+        function startBgMusic() {
+            if (bgMusicPlaying || isMuted) return;
+            bgMusicPlaying = true;
+            bgNoteIndex = 0;
+            bgMusicInterval = setInterval(() => {
+                if (isMuted || !bgMusicPlaying) return;
+                playSound(BG_MELODY[bgNoteIndex % BG_MELODY.length], 'square', 0.15, 0, 0.025);
+                bgNoteIndex++;
+            }, 250);
+        }
+
+        function stopBgMusic() { bgMusicPlaying = false; if(bgMusicInterval) clearInterval(bgMusicInterval); }
+        function toggleMute() {
+            isMuted = !isMuted;
+            if (isMuted) stopBgMusic();
+            else { initAudio(); if(gameStarted && !gameOver && !gamePaused) startBgMusic(); }
+            document.getElementById('muteBtn').textContent = isMuted ? '🔇' : '🔊';
+        }
+
+        // === VARIÁVEIS DO JOGO ===
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
         const TILE = 26;
@@ -196,7 +258,7 @@
             [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
         ];
 
-        const QUESTIONS = [
+        const QUESTION_BANK = [
             { q: "O que é bullying?", opts: ["Brincadeira entre amigos", "Agressão repetida e intencional", "Uma forma de esporte", "Apenas um conflito passageiro"], correct: 1, exp: "Bullying é agressão repetida e intencional, física ou psicológica." },
             { q: "O que é cyberbullying?", opts: ["Bullying na escola", "Bullying por adultos", "Bullying via internet/redes sociais", "Bullying apenas verbal"], correct: 2, exp: "Cyberbullying acontece através de meios digitais." },
             { q: "Se você presencia bullying, o que deve fazer?", opts: ["Ignorar", "Gravar e postar", "Rir junto", "Reportar a um adulto de confiança"], correct: 3, exp: "Denunciar a um adulto é a atitude correta." },
@@ -229,6 +291,7 @@
             { q: "A lei brasileira obriga escolas a combaterem o bullying?", opts: ["Não, é opcional", "Sim, é obrigação legal", "Só escolas públicas", "Apenas se houver denúncia"], correct: 1, exp: "A lei obriga as escolas a adotarem medidas preventivas." }
         ];
 
+        let activeQuestions = [];
         let gameMap = [];
         let pacman = { x: 9, y: 15, dirX: 0, dirY: 0, nextDirX: 0, nextDirY: 0, mouthAngle: 0, moveTimer: 0, moveSpeed: 9 };
         let ghosts = [];
@@ -253,6 +316,14 @@
             { name: "Cyber", color: "#44aaff", emoji: "📱", startX: 9, startY: 11, behavior: "random" },
             { name: "Físico", color: "#ff8844", emoji: "👊", startX: 11, startY: 11, behavior: "patroller" }
         ];
+
+        function shuffle(arr) {
+            for(let i=arr.length-1;i>0;i--){
+                const j=Math.floor(Math.random()*(i+1));
+                [arr[i],arr[j]]=[arr[j],arr[i]];
+            }
+            return arr;
+        }
 
         function resetMap() {
             gameMap = MAP_TEMPLATE.map(row => [...row]);
@@ -310,7 +381,9 @@
             if(canMove(pacman.x,pacman.y,pacman.nextDirX,pacman.nextDirY)){pacman.dirX=pacman.nextDirX;pacman.dirY=pacman.nextDirY;}
             if(canMove(pacman.x,pacman.y,pacman.dirX,pacman.dirY)){pacman.x+=pacman.dirX;pacman.y+=pacman.dirY;}
             handlePortal();
-            if(gameMap[pacman.y][pacman.x]===0){gameMap[pacman.y][pacman.x]=2;score+=5;dotsRemaining--;}
+            if(gameMap[pacman.y][pacman.x]===0){
+                gameMap[pacman.y][pacman.x]=2;score+=5;dotsRemaining--;sfxChomp();
+            }
             for(let ap of answerPositions){
                 if(ap.x===pacman.x&&ap.y===pacman.y&&!answeredThisRound){
                     answeredThisRound=true;
@@ -318,14 +391,14 @@
                     if(ap.correct){
                         score+=100;correctCount++;activatePower();
                         showFloat(ap.x*TILE+TILE/2, ap.y*TILE, `✅ +100`, 80, "#00ff88");
-                        setFeedback(`✅ Correto! ${QUESTIONS[qi].exp}`, 'correct');
+                        setFeedback(`✅ Correto! ${activeQuestions[qi].exp}`, 'correct');
                     } else {
                         lives--;wrongCount++;
                         showFloat(ap.x*TILE+TILE/2, ap.y*TILE, `❌ -1 vida`, 80, "#ff4444");
-                        setFeedback(`❌ Errado! ${QUESTIONS[qi].exp}`, 'wrong');
+                        setFeedback(`❌ Errado! ${activeQuestions[qi].exp}`, 'wrong');
                     }
                     clearLetters();updateUI();
-                    if(lives<=0){gameOver=true;showOverlay("😢 GAME OVER",`Acertos: ${correctCount}/${QUESTIONS.length}. Denuncie o bullying!`,"🔄 JOGAR DE NOVO",true);return;}
+                    if(lives<=0){gameOver=true;showOverlay("😢 GAME OVER",`Acertos: ${correctCount}/${activeQuestions.length}. Denuncie o bullying!`,"🔄 JOGAR DE NOVO",true);return;}
                     setTimeout(()=>{if(!gameOver)loadQuestion()},2000);
                     return;
                 }
@@ -333,21 +406,21 @@
             checkGhostCollision();
             if(dotsRemaining<=0&&questionActive){showMessage("⚠️ Vá buscar a resposta!");}
         }
-        function activatePower(){powerMode=true;powerTimer=350;ghosts.forEach(g=>{if(!g.eaten)g.scared=true;});}
-        function checkGhostCollision(){for(let g of ghosts){if(g.homeTimer>0)continue;if(g.x===pacman.x&&g.y===pacman.y){if(g.scared&&!g.eaten){g.eaten=true;g.scared=false;score+=200;showFloat(g.x*TILE+TILE/2,g.y*TILE,"👻+200",80,"#00ff88");}else if(!g.eaten)pacmanDie();}}}
-        function pacmanDie(){lives--;updateUI();if(lives<=0){gameOver=true;showOverlay("😢 GAME OVER",`Acertos: ${correctCount}/${QUESTIONS.length}.`,"🔄 JOGAR DE NOVO",true);}else{showMessage("💔 Não desista!");resetPacman();initGhosts();powerMode=false;}}
+        function activatePower(){powerMode=true;powerTimer=350;ghosts.forEach(g=>{if(!g.eaten)g.scared=true;});sfxPower();}
+        function checkGhostCollision(){for(let g of ghosts){if(g.homeTimer>0)continue;if(g.x===pacman.x&&g.y===pacman.y){if(g.scared&&!g.eaten){g.eaten=true;g.scared=false;score+=200;sfxEat();showFloat(g.x*TILE+TILE/2,g.y*TILE,"👻+200",80,"#00ff88");}else if(!g.eaten)pacmanDie();}}}
+        function pacmanDie(){lives--;sfxDie();updateUI();if(lives<=0){gameOver=true;showOverlay("😢 GAME OVER",`Acertos: ${correctCount}/${activeQuestions.length}.`,"🔄 JOGAR DE NOVO",true);}else{showMessage("💔 Não desista!");resetPacman();initGhosts();powerMode=false;}}
         function clearLetters(){answerPositions.forEach(ap=>gameMap[ap.y][ap.x]=0);answerPositions=[];}
         function placeLetters(){
             clearLetters();
-            if(currentQuestionIndex>=QUESTIONS.length){gameOver=true;showOverlay("🎉 PARABÉNS!",`Quiz completo! ${correctCount}/${QUESTIONS.length} acertos. Você é incrível! 💪`,"🔄 JOGAR DE NOVO",true);return;}
-            const q=QUESTIONS[currentQuestionIndex];
+            if(currentQuestionIndex>=activeQuestions.length){gameOver=true;showOverlay("🎉 PARABÉNS!",`Quiz completo! ${correctCount}/${activeQuestions.length} acertos. Você é incrível! 💪`,"🔄 JOGAR DE NOVO",true);return;}
+            const q=activeQuestions[currentQuestionIndex];
             for(let i=0;i<4;i++){let p=CORNERS[i];answerPositions.push({letter:['A','B','C','D'][i],x:p.x,y:p.y,correct:i===q.correct,optionText:q.opts[i]});gameMap[p.y][p.x]=5+i;}
         }
         function loadQuestion(){
-            if(currentQuestionIndex>=QUESTIONS.length)return;
+            if(currentQuestionIndex>=activeQuestions.length)return;
             answeredThisRound=false;questionActive=true;
-            let q=QUESTIONS[currentQuestionIndex];
-            document.getElementById('questionNumber').textContent=`Pergunta ${currentQuestionIndex+1} de ${QUESTIONS.length}`;
+            let q=activeQuestions[currentQuestionIndex];
+            document.getElementById('questionNumber').textContent=`Pergunta ${currentQuestionIndex+1} de ${activeQuestions.length}`;
             document.getElementById('questionText').textContent=q.q;
             document.getElementById('optA').textContent=q.opts[0];
             document.getElementById('optB').textContent=q.opts[1];
@@ -356,7 +429,6 @@
             document.getElementById('quizFeedback').textContent='';document.getElementById('quizFeedback').className='quiz-feedback';
             document.querySelectorAll('.option-btn').forEach(b=>b.classList.remove('selected'));
             placeLetters();
-            showMessage(`📝 Pergunta ${currentQuestionIndex+1}: Coma a letra correta no canto!`);
             currentQuestionIndex++;updateUI();
         }
         function highlightOption(idx){
@@ -364,7 +436,7 @@
             document.querySelectorAll('.option-btn').forEach(b=>b.classList.remove('selected'));
             document.querySelectorAll('.option-btn')[idx].classList.add('selected');
         }
-        function setFeedback(t,type){quizFeedback={text:t,type:type,timer:type?180:0};}
+        function setFeedback(t,type){document.getElementById('quizFeedback').textContent=t;document.getElementById('quizFeedback').className=`quiz-feedback ${type}`;}
         function showFloat(x,y,t,tm,c){showFloatingText.push({x,y,text:t,timer:tm,color:c});}
         function showMessage(t){currentMessage=t;messageTimer=140;}
 
@@ -456,13 +528,14 @@
             document.getElementById('correctDisplay').textContent=correctCount;
             document.getElementById('wrongDisplay').textContent=wrongCount;
             document.getElementById('powerDisplay').textContent=powerMode?`⚡ ${Math.ceil(powerTimer/60)}s`:'---';
-            document.getElementById('qCountDisplay').textContent=`${currentQuestionIndex}/${QUESTIONS.length}`;
+            document.getElementById('qCountDisplay').textContent=`${currentQuestionIndex}/${activeQuestions.length}`;
         }
         function showOverlay(t,txt,btn,isR){
             document.getElementById('overlayTitle').textContent=t;
             document.getElementById('overlayText').textContent=txt;
             let b=document.getElementById('overlayBtn');b.textContent=btn;b.className=isR?'btn-restart':'btn-start';
             document.getElementById('messageOverlay').classList.add('show');
+            if(isR) stopBgMusic();
         }
         function hideOverlay(){document.getElementById('messageOverlay').classList.remove('show');}
         function gameLoop(){
@@ -482,7 +555,11 @@
             score=0;lives=3;correctCount=0;wrongCount=0;powerMode=false;gameOver=false;
             gamePaused=false;gameStarted=true;showFloatingText=[];
             currentQuestionIndex=0;answeredThisRound=false;
+            chompToggle = false;
+            activeQuestions = shuffle([...QUESTION_BANK]); // Perguntas aleatórias!
             resetMap();resetPacman();initGhosts();updateUI();
+            initAudio();
+            startBgMusic();
             setTimeout(loadQuestion,500);
             requestAnimationFrame(gameLoop);
         }
@@ -496,12 +573,17 @@
                 case'ArrowRight':case'd':case'D':e.preventDefault();setDirection(1,0);break;
                 case'1':highlightOption(0);break;case'2':highlightOption(1);break;
                 case'3':highlightOption(2);break;case'4':highlightOption(3);break;
-                case'p':case'P':gamePaused=!gamePaused;if(gamePaused)showMessage("⏸️ Pausado");if(!gamePaused)requestAnimationFrame(gameLoop);break;
+                case'p':case'P':
+                    gamePaused=!gamePaused;
+                    if(gamePaused) { showMessage("⏸️ Pausado"); stopBgMusic(); }
+                    else { startBgMusic(); requestAnimationFrame(gameLoop); }
+                    break;
             }
         });
         let tsx=0,tsy=0;
         canvas.addEventListener('touchstart',e=>{tsx=e.touches[0].clientX;tsy=e.touches[0].clientY;});
         canvas.addEventListener('touchend',e=>{let dx=e.changedTouches[0].clientX-tsx,dy=e.changedTouches[0].clientY-tsy;if(Math.abs(dx)>Math.abs(dy))setDirection(dx>0?1:-1,0);else setDirection(0,dy>0?1:-1);});
+        
         resetMap();initGhosts();
         showOverlay("🟡 PAC-MAN QUIZ","30 perguntas sobre bullying! Respostas nos 4 cantos. Coma a correta para ganhar poder. Errou = perde vida! Use os portais 🚪 para atalhos!","▶ JOGAR",false);
         ctx.fillStyle='#0a0a1a';ctx.fillRect(0,0,canvas.width,canvas.height);drawMap();drawPortals();
